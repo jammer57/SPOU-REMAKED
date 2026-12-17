@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendataan Obat PMR</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+:root{--o:#F97316;--o-d:#C2570C;--o-l:#FFF1E6;--ink:#1F1F1F;--mut:#6B6B6B;--line:#E8E8E8;--bg:#fff;--red:#D92D20;--yel:#B54708;--grn:#067647}
+*{box-sizing:border-box;margin:0}
+html,body{font-family:'Roboto Condensed',system-ui,sans-serif;color:var(--ink);background:var(--bg);font-size:17px}
+button,input,select{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--o);outline-offset:2px}
+#loader{position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:99;transition:opacity .5s}
+#loader.hide{opacity:0;pointer-events:none}
+.cross{width:56px;height:56px;position:relative;animation:beat 1.1s ease-in-out infinite}
+.cross:before,.cross:after{content:"";position:absolute;background:var(--o);border-radius:3px}
+.cross:before{left:20px;top:0;width:16px;height:56px}.cross:after{top:20px;left:0;height:16px;width:56px}
+#loader p{margin-top:22px;color:var(--mut);letter-spacing:.04em}
+@keyframes beat{50%{transform:scale(.82);opacity:.7}}
+@media(prefers-reduced-motion:reduce){.cross{animation:none}}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:#fff;z-index:5}
+.brand{font-weight:700;font-size:1.2rem;display:flex;align-items:center;gap:8px}
+.brand i{width:14px;height:14px;background:var(--o);display:inline-block;border-radius:3px}
+nav{display:flex;gap:4px}
+nav button{border:0;background:none;padding:8px 14px;border-radius:8px;cursor:pointer;color:var(--mut)}
+nav button.on{background:var(--o-l);color:var(--o-d);font-weight:700}
+main{max-width:880px;margin:0 auto;padding:28px 20px 80px}
+h1{font-size:1.8rem;font-weight:700;margin-bottom:6px}
+h2{font-size:1.2rem;margin:26px 0 10px}
+.sub{color:var(--mut);margin-bottom:22px}
+.hidden{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:10px;padding:14px 8px;cursor:pointer;text-align:center}
+.chip:hover{border-color:var(--o)}
+.chip.wide{grid-column:1/-1;text-align:left;padding:14px 16px}
+label{display:block;font-size:.9rem;color:var(--mut);margin:16px 0 6px}
+input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
+input:focus,select:focus{border-color:var(--o)}
+input[readonly]{background:#FAFAFA;color:var(--mut)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.check{display:flex;align-items:center;gap:8px;margin-top:10px;color:var(--ink);font-size:1rem;cursor:pointer}
+.check input{width:18px;height:18px;accent-color:var(--o)}
+.btn{background:var(--o);color:#fff;border:0;border-radius:8px;padding:12px 20px;cursor:pointer;font-weight:700}
+.btn:hover{background:var(--o-d)}
+.btn.ghost{background:#fff;color:var(--ink);border:1px solid var(--line);font-weight:500}
+.btn.ghost:hover{border-color:var(--o);background:#fff}
+.btn.sm{padding:7px 12px;font-size:.9rem}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin:14px 0}
+.loc{display:flex;align-items:center;gap:10px;background:var(--o-l);padding:10px 14px;border-radius:10px;margin-bottom:6px}
+.loc b{flex:1}
+.tbl{overflow-x:auto;border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-size:.95rem}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{background:#FAFAFA;font-weight:500;color:var(--mut)}
+tr:last-child td{border-bottom:0}
+.tag{padding:3px 10px;border-radius:99px;font-size:.85rem;font-weight:500}
+.t-exp{background:#FEE4E2;color:var(--red)}.t-near{background:#FEF0C7;color:var(--yel)}.t-ok{background:#DCFAE6;color:var(--grn)}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:18px}
+.tabs button{border:0;background:none;padding:10px 14px;cursor:pointer;color:var(--mut);border-bottom:2px solid transparent}
+.tabs button.on{color:var(--o-d);border-color:var(--o);font-weight:700}
+.mem{display:grid;grid-template-columns:1fr 130px 32px;gap:8px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.mem .ket{grid-column:1/-1}
+.x{border:0;background:none;color:var(--mut);cursor:pointer;font-size:1.2rem}
+.x:hover{color:var(--red)}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+#toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+.note{font-size:.85rem;color:var(--mut);margin-top:8px}
+@media(max-width:520px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="loader"><div style="text-align:center"><div class="cross" style="margin:auto"></div><p>Memuat data PMR…</p></div></div>
+
+<header>
+  <div class="brand"><i></i>Pendataan Obat PMR</div>
+  <nav>
+    <button id="nav-pub" class="on">Pendataan</button>
+    <button id="nav-adm">Admin</button>
+  </nav>
+</header>
+
+<main>
+<!-- PANEL PUBLIK -->
+<section id="pub">
+  <div id="step1">
+    <h1>Pendataan Obat</h1>
+    <p class="sub">Pilih tempat penyimpanan yang sedang kamu data.</p>
+    <div class="grid" id="locGrid"></div>
+    <div id="lainWrap" class="hidden">
+      <label for="lainInp">Nama atau nomor tempat</label>
+      <input id="lainInp" placeholder="Contoh: lemari belakang">
+      <div class="bar"><button class="btn" id="lainGo">Lanjut</button></div>
+    </div>
+  </div>
+
+  <form id="step2" class="hidden" autocomplete="off">
+    <div class="loc"><b id="locName"></b><button type="button" class="btn ghost sm" id="back">Ganti tempat</button></div>
+    <label for="tgl">Tanggal</label>
+    <input id="tgl" readonly>
+    <label for="nama">Nama alat / obat</label>
+    <input id="nama" required>
+    <div class="row">
+      <div><label for="jml">Jumlah</label><input id="jml" type="number" min="1" step="1" required></div>
+      <div><label for="sat">Satuan</label><input id="sat" list="satList" placeholder="pcs, box, botol…" required>
+        <datalist id="satList"><option>pcs</option><option>box</option><option>botol</option><option>pack</option><option>strip</option><option>tube</option></datalist></div>
+    </div>
+    <label for="exp">Tanggal expired</label>
+    <input id="exp" type="date">
+    <label class="check"><input type="checkbox" id="noexp"> Tidak memiliki expired</label>
+    <div class="bar"><button class="btn" type="submit">Simpan</button></div>
+  </form>
+</section>
+
+<!-- PANEL ADMIN -->
+<section id="adm" class="hidden">
+  <div id="login">
+    <h1>Admin</h1>
+    <p class="sub">Masukkan kata sandi untuk membuka panel.</p>
+    <label for="pw">Kata sandi</label>
+    <input id="pw" type="password">
+    <div class="bar"><button class="btn" id="loginBtn">Masuk</button></div>
+    <p class="note" id="demoNote"></p>
+  </div>
+
+  <div id="panel" class="hidden">
+    <div class="bar" style="justify-content:space-between;margin-top:0">
+      <h1 style="margin:0">Panel Admin</h1>
+      <button class="btn ghost sm" id="logout">Keluar</button>
+    </div>
+    <div class="tabs">
+      <button data-t="obat" class="on">Data obat</button>
+      <button data-t="absen">Absensi</button>
+      <button data-t="export">Simpan / ekspor</button>
+    </div>
+
+    <div id="t-obat">
+      <div class="bar">
+        <select id="fStatus" style="width:auto">
+          <option value="">Semua status</option><option>Expired</option><option>Hampir expired</option><option>Tidak expired</option>
+        </select>
+        <span class="note" id="cntObat"></span>
+      </div>
+      <div class="tbl"><table><thead><tr><th>Tanggal</th><th>Tempat</th><th>Nama</th><th>Jumlah</th><th>Satuan</th><th>Expired</th><th>Status</th><th></th></tr></thead><tbody id="obatBody"></tbody></table></div>
+      <p class="note">Hampir expired = kurang dari 1 tahun lagi dari hari ini.</p>
+    </div>
+
+    <div id="t-absen" class="hidden">
+      <div class="row">
+        <div><label for="aTgl">Tanggal</label><input id="aTgl" type="date"></div>
+        <div><label for="aKeg">Kegiatan</label><input id="aKeg" placeholder="Contoh: Latihan rutin"></div>
+      </div>
+      <h2>Member</h2>
+      <div class="bar" style="margin-top:0">
+        <input id="newMem" placeholder="Tambah nama member" style="flex:1;min-width:160px">
+        <button class="btn ghost" id="addMem">Tambah</button>
+      </div>
+      <div id="memList"></div>
+      <div class="bar"><button class="btn" id="saveAbsen">Simpan absensi</button></div>
+      <h2>Riwayat absensi</h2>
+      <div class="tbl"><table><thead><tr><th>Tanggal</th><th>Kegiatan</th><th>Nama</th><th>Status</th><th>Keterangan</th></tr></thead><tbody id="absenBody"></tbody></table></div>
+    </div>
+
+    <div id="t-export" class="hidden">
+      <p class="sub">Data obat dan absensi digabung dalam satu workbook: sheet Obat, Absensi, dan Member.</p>
+      <div class="bar">
+        <button class="btn" id="exXlsx">Simpan sebagai Excel</button>
+        <button class="btn ghost" id="exCsvObat">CSV data obat</button>
+        <button class="btn ghost" id="exCsvAbsen">CSV absensi</button>
+        <button class="btn ghost" id="exSheets">Buka di Google Sheets</button>
+      </div>
+      <p class="note" id="sheetsNote"></p>
+    </div>
+  </div>
+</section>
+</main>
+<div id="toast"></div>
+
+<script>
+/* ====== PENGATURAN ====== */
+// Tempel URL Web App dari Apps Script di sini. Kosong = mode demo (data hanya di browser ini).
+const API_URL = "https://script.google.com/macros/s/AKfycbyZZx-H9kBM7LQi-sDoDJKzOZeawUc8UV0SxQvKBXswemXChc-e_tH29gRtWN24MKp6WQ/exec";
+const DEMO_PASSWORD = "admin123"; // hanya dipakai di mode demo
+
+/* ====== UTIL ====== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pad = n => String(n).padStart(2, "0");
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
+function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),2200);}
+function statusOf(exp){
+  if(!exp) return "Tidak expired";
+  const now = new Date(today()), e = new Date(exp), lim = new Date(now); lim.setFullYear(lim.getFullYear()+1);
+  if(e < now) return "Expired";
+  if(e <= lim) return "Hampir expired";
+  return "Tidak expired";
+}
+const tagCls = s => s==="Expired"?"t-exp":s==="Hampir expired"?"t-near":"t-ok";
+
+/* ====== API (server atau demo lokal) ====== */
+let PW = sessionStorage.getItem("pmr_pw") || "";
+async function api(action, data = {}) {
+  if (API_URL) {
+    const r = await fetch(API_URL, {method:"POST", body: JSON.stringify({action, pw: PW, ...data})});
+    return r.json();
+  }
+  return local(action, data);
+}
+function local(action, d){
+  const db = JSON.parse(localStorage.getItem("pmr_db") || '{"obat":[],"absen":[],"members":[]}');
+  const save = () => localStorage.setItem("pmr_db", JSON.stringify(db));
+  if(action==="login") return {ok: PW===DEMO_PASSWORD};
+  if(action==="addObat"){
+    const o = d.item, hit = db.obat.find(x=>x.lokasi===o.lokasi&&x.nama===o.nama&&x.satuan===o.satuan&&x.expired===o.expired);
+    if(hit){hit.jumlah+=o.jumlah;hit.tanggal=o.tanggal;} else db.obat.push({id:crypto.randomUUID(),...o});
+    save(); return {ok:true};
+  }
+  if(PW!==DEMO_PASSWORD) return {ok:false,error:"Kata sandi salah"};
+  if(action==="list") return {ok:true,...db,sheetUrl:""};
+  if(action==="delObat"){db.obat=db.obat.filter(x=>x.id!==d.id);save();return {ok:true};}
+  if(action==="addMember"){if(!db.members.includes(d.nama))db.members.push(d.nama);save();return {ok:true};}
+  if(action==="delMember"){db.members=db.members.filter(x=>x!==d.nama);save();return {ok:true};}
+  if(action==="saveAbsen"){
+    db.absen=db.absen.filter(a=>!(a.tanggal===d.tanggal&&d.rows.some(r=>r.nama===a.nama)));
+    d.rows.forEach(r=>db.absen.push({tanggal:d.tanggal,kegiatan:d.kegiatan,...r}));save();return {ok:true};
+  }
+}
+
+/* ====== PANEL PUBLIK ====== */
+const LOKS = [...Array(7)].map((_,i)=>`Lemari ${i+1}`).concat([...Array(3)].map((_,i)=>`Tas P3K ${i+1}`),["Kotak P3K"]);
+let lokasi = "";
+$("#locGrid").innerHTML = LOKS.map(l=>`<button class="chip" data-l="${l}">${l}</button>`).join("") + `<button class="chip wide" data-l="__lain">Lainnya (ketik sendiri)</button>`;
+$("#locGrid").addEventListener("click", e=>{
+  const b=e.target.closest(".chip"); if(!b) return;
+  if(b.dataset.l==="__lain"){ $("#lainWrap").classList.remove("hidden"); $("#lainInp").focus(); }
+  else { $("#lainWrap").classList.add("hidden"); pickLoc(b.dataset.l); }
+});
+$("#lainGo").onclick = ()=>{ const v=$("#lainInp").value.trim(); if(!v) return toast("Isi nama tempat dulu"); pickLoc(v); };
+function pickLoc(l){
+  lokasi=l; $("#locName").textContent=l; $("#tgl").value=today();
+  $("#step1").classList.add("hidden"); $("#step2").classList.remove("hidden"); $("#nama").focus();
+}
+$("#back").onclick = ()=>{ $("#step2").classList.add("hidden"); $("#step1").classList.remove("hidden"); };
+$("#noexp").onchange = e=>{ $("#exp").disabled=e.target.checked; if(e.target.checked) $("#exp").value=""; };
+$("#step2").addEventListener("submit", async e=>{
+  e.preventDefault();
+  const noexp=$("#noexp").checked, exp=$("#exp").value;
+  if(!noexp && !exp) return toast("Isi tanggal expired atau centang tidak memiliki expired");
+  const item={tanggal:today(),lokasi,nama:$("#nama").value.trim().toUpperCase(),jumlah:+$("#jml").value,satuan:$("#sat").value.trim().toLowerCase(),expired:noexp?"":exp};
+  try{ const r=await api("addObat",{item}); if(!r.ok) throw 0; }catch{ return toast("Gagal menyimpan, coba lagi"); }
+  toast("Tersimpan"); $("#nama").value="";$("#jml").value="";$("#sat").value="";$("#exp").value="";$("#noexp").checked=false;$("#exp").disabled=false;$("#nama").focus();
+});
+
+/* ====== NAVIGASI ====== */
+function show(which){
+  $("#pub").classList.toggle("hidden",which!=="pub"); $("#adm").classList.toggle("hidden",which!=="adm");
+  $("#nav-pub").classList.toggle("on",which==="pub"); $("#nav-adm").classList.toggle("on",which==="adm");
+}
+$("#nav-pub").onclick=()=>show("pub");
+$("#nav-adm").onclick=()=>{ show("adm"); if(PW) enter(true); };
+$("#demoNote").textContent = API_URL ? "" : `Mode demo: data tersimpan di browser ini saja. Kata sandi demo: ${DEMO_PASSWORD}`;
+
+/* ====== ADMIN ====== */
+let DB={obat:[],absen:[],members:[],sheetUrl:""}, att={};
+$("#loginBtn").onclick=()=>{PW=$("#pw").value;enter(false);};
+$("#pw").addEventListener("keydown",e=>{if(e.key==="Enter")$("#loginBtn").click();});
+async function enter(silent){
+  let r; try{ r=await api("list"); }catch{ return toast("Tidak bisa terhubung ke server"); }
+  if(!r||!r.ok){ PW=""; sessionStorage.removeItem("pmr_pw"); if(!silent) toast("Kata sandi salah"); return; }
+  sessionStorage.setItem("pmr_pw",PW); DB=r;
+  $("#login").classList.add("hidden"); $("#panel").classList.remove("hidden");
+  $("#aTgl").value=$("#aTgl").value||today(); renderAll();
+}
+$("#logout").onclick=()=>{PW="";sessionStorage.removeItem("pmr_pw");$("#pw").value="";$("#panel").classList.add("hidden");$("#login").classList.remove("hidden");};
+document.querySelector(".tabs").addEventListener("click",e=>{
+  const b=e.target.closest("button"); if(!b) return;
+  document.querySelectorAll(".tabs button").forEach(x=>x.classList.toggle("on",x===b));
+  ["obat","absen","export"].forEach(t=>$("#t-"+t).classList.toggle("hidden",t!==b.dataset.t));
+});
+function renderAll(){renderObat();renderMembers();renderAbsen();
+  $("#sheetsNote").textContent = DB.sheetUrl ? "" : "Untuk Google Sheets: hubungkan Apps Script dulu, atau simpan sebagai Excel lalu unggah ke Google Drive.";}
+function renderObat(){
+  const f=$("#fStatus").value;
+  const rows=DB.obat.map(o=>({...o,status:statusOf(o.expired)})).filter(o=>!f||o.status===f)
+    .sort((a,b)=>(a.expired||"9999").localeCompare(b.expired||"9999"));
+  $("#cntObat").textContent=`${rows.length} data`;
+  $("#obatBody").innerHTML = rows.length ? rows.map(o=>`<tr><td>${esc(o.tanggal)}</td><td>${esc(o.lokasi)}</td><td>${esc(o.nama)}</td><td>${o.jumlah}</td><td>${esc(o.satuan)}</td><td>${esc(o.expired||"-")}</td><td><span class="tag ${tagCls(o.status)}">${o.status}</span></td><td><button class="x" data-id="${esc(o.id)}" title="Hapus">×</button></td></tr>`).join("")
+    : `<tr><td colspan="8" class="empty">Belum ada data obat.</td></tr>`;
+}
+$("#fStatus").onchange=renderObat;
+$("#obatBody").addEventListener("click",async e=>{
+  const b=e.target.closest(".x"); if(!b||!confirm("Hapus data ini?")) return;
+  await api("delObat",{id:b.dataset.id}); DB.obat=DB.obat.filter(o=>o.id!==b.dataset.id); renderObat(); toast("Terhapus");
+});
+function renderMembers(){
+  $("#memList").innerHTML = DB.members.length ? DB.members.map((n,i)=>{
+    const a=att[n]||{s:"Hadir",k:""};
+    return `<div class="mem" data-n="${esc(n)}"><span>${esc(n)}</span>
+      <select data-f="s">${["Hadir","Izin","Sakit","Alpha"].map(s=>`<option ${a.s===s?"selected":""}>${s}</option>`).join("")}</select>
+      <button class="x" data-del="${esc(n)}" title="Hapus member">×</button>
+      <input class="ket ${a.s==="Hadir"?"hidden":""}" data-f="k" placeholder="Keterangan" value="${esc(a.k)}"></div>`;
+  }).join("") : `<div class="empty">Belum ada member. Tambahkan nama di atas.</div>`;
+}
+$("#memList").addEventListener("input",e=>{
+  const row=e.target.closest(".mem"); if(!row) return; const n=row.dataset.n; att[n]=att[n]||{s:"Hadir",k:""};
+  att[n][e.target.dataset.f]=e.target.value;
+  if(e.target.dataset.f==="s") row.querySelector(".ket").classList.toggle("hidden",e.target.value==="Hadir");
+});
+$("#memList").addEventListener("click",async e=>{
+  const b=e.target.closest("[data-del]"); if(!b||!confirm("Hapus member ini dari daftar?")) return;
+  await api("delMember",{nama:b.dataset.del}); DB.members=DB.members.filter(n=>n!==b.dataset.del); renderMembers();
+});
+$("#addMem").onclick=async()=>{
+  const n=$("#newMem").value.trim(); if(!n) return;
+  if(DB.members.includes(n)) return toast("Nama sudah ada");
+  await api("addMember",{nama:n}); DB.members.push(n); $("#newMem").value=""; renderMembers(); toast("Member ditambahkan");
+};
+$("#newMem").addEventListener("keydown",e=>{if(e.key==="Enter")$("#addMem").click();});
+$("#saveAbsen").onclick=async()=>{
+  if(!DB.members.length) return toast("Tambahkan member dulu");
+  const tanggal=$("#aTgl").value, kegiatan=$("#aKeg").value.trim();
+  if(!tanggal||!kegiatan) return toast("Isi tanggal dan kegiatan");
+  const rows=DB.members.map(n=>{const a=att[n]||{s:"Hadir",k:""};return {nama:n,status:a.s,keterangan:a.s==="Hadir"?"":a.k};});
+  await api("saveAbsen",{tanggal,kegiatan,rows});
+  DB.absen=DB.absen.filter(a=>!(a.tanggal===tanggal&&rows.some(r=>r.nama===a.nama))); rows.forEach(r=>DB.absen.push({tanggal,kegiatan,...r}));
+  att={}; $("#aKeg").value=""; renderMembers(); renderAbsen(); toast("Absensi tersimpan");
+};
+function renderAbsen(){
+  const rows=[...DB.absen].sort((a,b)=>b.tanggal.localeCompare(a.tanggal));
+  $("#absenBody").innerHTML = rows.length ? rows.map(a=>`<tr><td>${esc(a.tanggal)}</td><td>${esc(a.kegiatan)}</td><td>${esc(a.nama)}</td><td>${esc(a.status)}</td><td>${esc(a.keterangan||"")}</td></tr>`).join("")
+    : `<tr><td colspan="5" class="empty">Belum ada absensi.</td></tr>`;
+}
+
+/* ====== EKSPOR ====== */
+const obatRows = () => DB.obat.map(o=>({Tanggal:o.tanggal,Tempat:o.lokasi,"Nama Obat":o.nama,Jumlah:o.jumlah,Satuan:o.satuan,Expired:o.expired||"-",Status:statusOf(o.expired)}));
+const absenRows = () => DB.absen.map(a=>({Tanggal:a.tanggal,Kegiatan:a.kegiatan,Nama:a.nama,Status:a.status,Keterangan:a.keterangan||""}));
+function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+function csv(rows){
+  if(!rows.length) return "";
+  const k=Object.keys(rows[0]), q=v=>`"${String(v).replace(/"/g,'""')}"`;
+  return "\ufeff"+[k.map(q).join(","),...rows.map(r=>k.map(c=>q(r[c])).join(","))].join("\r\n");
+}
+$("#exCsvObat").onclick=()=>{const r=obatRows(); if(!r.length) return toast("Belum ada data"); dl(new Blob([csv(r)],{type:"text/csv"}),`data-obat-${today()}.csv`);};
+$("#exCsvAbsen").onclick=()=>{const r=absenRows(); if(!r.length) return toast("Belum ada data"); dl(new Blob([csv(r)],{type:"text/csv"}),`absensi-${today()}.csv`);};
+$("#exXlsx").onclick=()=>{
+  const wb=XLSX.utils.book_new();
+  const add=(rows,head,name)=>{const ws=rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([head]);ws["!cols"]=head.map(h=>({wch:Math.max(14,h.length+4)}));XLSX.utils.book_append_sheet(wb,ws,name);};
+  add(obatRows(),["Tanggal","Tempat","Nama Obat","Jumlah","Satuan","Expired","Status"],"Obat");
+  add(absenRows(),["Tanggal","Kegiatan","Nama","Status","Keterangan"],"Absensi");
+  add(DB.members.map(n=>({Nama:n})),["Nama"],"Member");
+  XLSX.writeFile(wb,`pmr-${today()}.xlsx`);
+};
+$("#exSheets").onclick=()=>{
+  if(DB.sheetUrl) window.open(DB.sheetUrl,"_blank");
+  else toast("Google Sheet belum terhubung. Pakai Excel lalu unggah ke Drive.");
+};
+
+/* ====== LOADING ====== */
+window.addEventListener("load",()=>setTimeout(()=>{$("#loader").classList.add("hide");},900));
+</script>
+</body>
+</html>
