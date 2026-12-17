@@ -33,9 +33,13 @@ h2{font-size:1.2rem;margin:26px 0 10px}
 .sub{color:var(--mut);margin-bottom:22px}
 .hidden{display:none!important}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px}
+.grp{font-weight:700;font-size:1.05rem;margin:22px 0 8px}.grp:first-child{margin-top:0}
+.seg{display:grid;grid-template-columns:1fr 1fr;gap:8px}.seg label{margin:0;border:1px solid var(--line);border-radius:8px;padding:11px;text-align:center;cursor:pointer;color:var(--ink);font-size:1rem}.seg input{display:none}.seg label:has(input:checked){border-color:var(--o);background:var(--o-l);color:var(--o-d);font-weight:700}
+.t-none{background:#EDEDED;color:#4A4A4A}
 .chip{border:1px solid var(--line);background:#fff;border-radius:10px;padding:14px 8px;cursor:pointer;text-align:center}
 .chip:hover{border-color:var(--o)}
 .chip.wide{grid-column:1/-1;text-align:left;padding:14px 16px}
+.grid+.grp{margin-top:22px}
 label{display:block;font-size:.9rem;color:var(--mut);margin:16px 0 6px}
 input,select{width:100%;padding:11px 12px;border:1px solid var(--line);border-radius:8px;background:#fff}
 input:focus,select:focus{border-color:var(--o)}
@@ -90,7 +94,7 @@ tr:last-child td{border-bottom:0}
   <div id="step1">
     <h1>Pendataan Obat</h1>
     <p class="sub">Pilih tempat penyimpanan yang sedang kamu data.</p>
-    <div class="grid" id="locGrid"></div>
+    <div id="locGrid"></div>
     <div id="lainWrap" class="hidden">
       <label for="lainInp">Nama atau nomor tempat</label>
       <input id="lainInp" placeholder="Contoh: lemari belakang">
@@ -102,6 +106,8 @@ tr:last-child td{border-bottom:0}
     <div class="loc"><b id="locName"></b><button type="button" class="btn ghost sm" id="back">Ganti tempat</button></div>
     <label for="tgl">Tanggal</label>
     <input id="tgl" readonly>
+    <label>Klasifikasi</label>
+    <div class="seg"><label><input type="radio" name="kls" value="Obat" checked> Obat</label><label><input type="radio" name="kls" value="Alat"> Alat</label></div>
     <label for="nama">Nama alat / obat</label>
     <input id="nama" required>
     <div class="row">
@@ -111,7 +117,7 @@ tr:last-child td{border-bottom:0}
     </div>
     <label for="exp">Tanggal expired</label>
     <input id="exp" type="date">
-    <label class="check"><input type="checkbox" id="noexp"> Tidak memiliki expired</label>
+    <label class="check hidden" id="noexpWrap"><input type="checkbox" id="noexp"> Alat ini tidak memiliki expired</label>
     <div class="bar"><button class="btn" type="submit">Simpan</button></div>
   </form>
 </section>
@@ -141,11 +147,11 @@ tr:last-child td{border-bottom:0}
     <div id="t-obat">
       <div class="bar">
         <select id="fStatus" style="width:auto">
-          <option value="">Semua status</option><option>Expired</option><option>Hampir expired</option><option>Tidak expired</option>
+          <option value="">Semua status</option><option>Expired</option><option>Hampir expired</option><option>Tidak expired</option><option>Alat tanpa expired</option>
         </select>
         <span class="note" id="cntObat"></span>
       </div>
-      <div class="tbl"><table><thead><tr><th>Tanggal</th><th>Tempat</th><th>Nama</th><th>Jumlah</th><th>Satuan</th><th>Expired</th><th>Status</th><th></th></tr></thead><tbody id="obatBody"></tbody></table></div>
+      <div class="tbl"><table><thead><tr><th>Tanggal</th><th>Tempat</th><th>Nama</th><th>Klasifikasi</th><th>Jumlah</th><th>Satuan</th><th>Expired</th><th>Status</th><th></th></tr></thead><tbody id="obatBody"></tbody></table></div>
       <p class="note">Hampir expired = kurang dari 1 tahun lagi dari hari ini.</p>
     </div>
 
@@ -192,14 +198,14 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt
 const pad = n => String(n).padStart(2, "0");
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`; };
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("show");clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove("show"),2200);}
-function statusOf(exp){
-  if(!exp) return "Tidak expired";
+function statusOf(exp, kls){
+  if(!exp) return kls==="Alat" ? "Alat tanpa expired" : "Tidak expired";
   const now = new Date(today()), e = new Date(exp), lim = new Date(now); lim.setFullYear(lim.getFullYear()+1);
   if(e < now) return "Expired";
   if(e <= lim) return "Hampir expired";
   return "Tidak expired";
 }
-const tagCls = s => s==="Expired"?"t-exp":s==="Hampir expired"?"t-near":"t-ok";
+const tagCls = s => s==="Expired"?"t-exp":s==="Hampir expired"?"t-near":s==="Alat tanpa expired"?"t-none":"t-ok";
 
 /* ====== API (server atau demo lokal) ====== */
 let PW = sessionStorage.getItem("pmr_pw") || "";
@@ -215,7 +221,7 @@ function local(action, d){
   const save = () => localStorage.setItem("pmr_db", JSON.stringify(db));
   if(action==="login") return {ok: PW===DEMO_PASSWORD};
   if(action==="addObat"){
-    const o = d.item, hit = db.obat.find(x=>x.lokasi===o.lokasi&&x.nama===o.nama&&x.satuan===o.satuan&&x.expired===o.expired);
+    const o = d.item, hit = db.obat.find(x=>x.lokasi===o.lokasi&&x.nama===o.nama&&(x.klasifikasi||'Obat')===o.klasifikasi&&x.satuan===o.satuan&&x.expired===o.expired);
     if(hit){hit.jumlah+=o.jumlah;hit.tanggal=o.tanggal;} else db.obat.push({id:crypto.randomUUID(),...o});
     save(); return {ok:true};
   }
@@ -231,9 +237,14 @@ function local(action, d){
 }
 
 /* ====== PANEL PUBLIK ====== */
-const LOKS = [...Array(7)].map((_,i)=>`Lemari ${i+1}`).concat([...Array(3)].map((_,i)=>`Tas P3K ${i+1}`),["Kotak P3K"]);
+const TIERS = [
+  ["Lemari", [...Array(7)].map((_,i)=>`Lemari ${i+1}`)],
+  ["Tas P3K", [...Array(3)].map((_,i)=>`Tas P3K ${i+1}`)],
+  ["Kotak P3K", ["Kotak P3K"]]
+];
 let lokasi = "";
-$("#locGrid").innerHTML = LOKS.map(l=>`<button class="chip" data-l="${l}">${l}</button>`).join("") + `<button class="chip wide" data-l="__lain">Lainnya (ketik sendiri)</button>`;
+$("#locGrid").innerHTML = TIERS.map(([t,items])=>`<div class="grp">${t}</div><div class="grid">${items.map(l=>`<button class="chip" data-l="${l}">${l}</button>`).join("")}</div>`).join("")
+  + `<div class="grp">Lainnya</div><div class="grid"><button class="chip wide" data-l="__lain">Ketik tempat sendiri</button></div>`;
 $("#locGrid").addEventListener("click", e=>{
   const b=e.target.closest(".chip"); if(!b) return;
   if(b.dataset.l==="__lain"){ $("#lainWrap").classList.remove("hidden"); $("#lainInp").focus(); }
@@ -245,12 +256,17 @@ function pickLoc(l){
   $("#step1").classList.add("hidden"); $("#step2").classList.remove("hidden"); $("#nama").focus();
 }
 $("#back").onclick = ()=>{ $("#step2").classList.add("hidden"); $("#step1").classList.remove("hidden"); };
+const getKls = () => document.querySelector('input[name=kls]:checked').value;
+document.querySelectorAll('input[name=kls]').forEach(r=>r.onchange=()=>{
+  const alat=getKls()==="Alat"; $("#noexpWrap").classList.toggle("hidden",!alat);
+  if(!alat){ $("#noexp").checked=false; $("#exp").disabled=false; }
+});
 $("#noexp").onchange = e=>{ $("#exp").disabled=e.target.checked; if(e.target.checked) $("#exp").value=""; };
 $("#step2").addEventListener("submit", async e=>{
   e.preventDefault();
-  const noexp=$("#noexp").checked, exp=$("#exp").value;
-  if(!noexp && !exp) return toast("Isi tanggal expired atau centang tidak memiliki expired");
-  const item={tanggal:today(),lokasi,nama:$("#nama").value.trim().toUpperCase(),jumlah:+$("#jml").value,satuan:$("#sat").value.trim().toLowerCase(),expired:noexp?"":exp};
+  const kls=getKls(), noexp=kls==="Alat"&&$("#noexp").checked, exp=$("#exp").value;
+  if(!noexp && !exp) return toast(kls==="Alat" ? "Isi tanggal expired atau centang alat tanpa expired" : "Isi tanggal expired obat");
+  const item={tanggal:today(),lokasi,klasifikasi:kls,nama:$("#nama").value.trim().toUpperCase(),jumlah:+$("#jml").value,satuan:$("#sat").value.trim().toLowerCase(),expired:noexp?"":exp};
   try{ const r=await api("addObat",{item}); if(!r.ok) throw 0; }catch{ return toast("Gagal menyimpan, coba lagi"); }
   toast("Tersimpan"); $("#nama").value="";$("#jml").value="";$("#sat").value="";$("#exp").value="";$("#noexp").checked=false;$("#exp").disabled=false;$("#nama").focus();
 });
@@ -285,11 +301,11 @@ function renderAll(){renderObat();renderMembers();renderAbsen();
   $("#sheetsNote").textContent = DB.sheetUrl ? "" : "Untuk Google Sheets: hubungkan Apps Script dulu, atau simpan sebagai Excel lalu unggah ke Google Drive.";}
 function renderObat(){
   const f=$("#fStatus").value;
-  const rows=DB.obat.map(o=>({...o,status:statusOf(o.expired)})).filter(o=>!f||o.status===f)
+  const rows=DB.obat.map(o=>({...o,klasifikasi:o.klasifikasi||'Obat',status:statusOf(o.expired,o.klasifikasi||'Obat')})).filter(o=>!f||o.status===f)
     .sort((a,b)=>(a.expired||"9999").localeCompare(b.expired||"9999"));
   $("#cntObat").textContent=`${rows.length} data`;
-  $("#obatBody").innerHTML = rows.length ? rows.map(o=>`<tr><td>${esc(o.tanggal)}</td><td>${esc(o.lokasi)}</td><td>${esc(o.nama)}</td><td>${o.jumlah}</td><td>${esc(o.satuan)}</td><td>${esc(o.expired||"-")}</td><td><span class="tag ${tagCls(o.status)}">${o.status}</span></td><td><button class="x" data-id="${esc(o.id)}" title="Hapus">×</button></td></tr>`).join("")
-    : `<tr><td colspan="8" class="empty">Belum ada data obat.</td></tr>`;
+  $("#obatBody").innerHTML = rows.length ? rows.map(o=>`<tr><td>${esc(o.tanggal)}</td><td>${esc(o.lokasi)}</td><td>${esc(o.nama)}</td><td>${esc(o.klasifikasi)}</td><td>${o.jumlah}</td><td>${esc(o.satuan)}</td><td>${esc(o.expired||"-")}</td><td><span class="tag ${tagCls(o.status)}">${o.status}</span></td><td><button class="x" data-id="${esc(o.id)}" title="Hapus">×</button></td></tr>`).join("")
+    : `<tr><td colspan="9" class="empty">Belum ada data obat.</td></tr>`;
 }
 $("#fStatus").onchange=renderObat;
 $("#obatBody").addEventListener("click",async e=>{
@@ -336,7 +352,7 @@ function renderAbsen(){
 }
 
 /* ====== EKSPOR ====== */
-const obatRows = () => DB.obat.map(o=>({Tanggal:o.tanggal,Tempat:o.lokasi,"Nama Obat":o.nama,Jumlah:o.jumlah,Satuan:o.satuan,Expired:o.expired||"-",Status:statusOf(o.expired)}));
+const obatRows = () => DB.obat.map(o=>({Tanggal:o.tanggal,Tempat:o.lokasi,"Nama Obat":o.nama,Klasifikasi:o.klasifikasi||"Obat",Jumlah:o.jumlah,Satuan:o.satuan,Expired:o.expired||"-",Status:statusOf(o.expired,o.klasifikasi||'Obat')}));
 const absenRows = () => DB.absen.map(a=>({Tanggal:a.tanggal,Kegiatan:a.kegiatan,Nama:a.nama,Status:a.status,Keterangan:a.keterangan||""}));
 function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function csv(rows){
@@ -349,7 +365,7 @@ $("#exCsvAbsen").onclick=()=>{const r=absenRows(); if(!r.length) return toast("B
 $("#exXlsx").onclick=()=>{
   const wb=XLSX.utils.book_new();
   const add=(rows,head,name)=>{const ws=rows.length?XLSX.utils.json_to_sheet(rows):XLSX.utils.aoa_to_sheet([head]);ws["!cols"]=head.map(h=>({wch:Math.max(14,h.length+4)}));XLSX.utils.book_append_sheet(wb,ws,name);};
-  add(obatRows(),["Tanggal","Tempat","Nama Obat","Jumlah","Satuan","Expired","Status"],"Obat");
+  add(obatRows(),["Tanggal","Tempat","Nama Obat","Klasifikasi","Jumlah","Satuan","Expired","Status"],"Obat");
   add(absenRows(),["Tanggal","Kegiatan","Nama","Status","Keterangan"],"Absensi");
   add(DB.members.map(n=>({Nama:n})),["Nama"],"Member");
   XLSX.writeFile(wb,`pmr-${today()}.xlsx`);
