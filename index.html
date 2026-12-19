@@ -6,7 +6,7 @@
 <title>Pendataan Obat PMR</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Roboto+Condensed:wght@400;500;700&display=swap" rel="stylesheet">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
 <style>
 :root{--o:#F97316;--o-d:#C2570C;--o-l:#FFF1E6;--ink:#1F1F1F;--mut:#6B6B6B;--line:#E8E8E8;--bg:#fff;--red:#D92D20;--yel:#B54708;--grn:#067647}
 *{box-sizing:border-box;margin:0}
@@ -161,6 +161,7 @@ tr:last-child td{border-bottom:0}
           <option>Tidak memiliki expired</option>
         </select>
         <span class="note" id="cntObat" style="margin:0"></span>
+        <button class="btn ghost sm" id="resetObat" style="margin-left:auto">Reset tabel</button>
       </div>
       <div class="tbl"><table><thead><tr><th>Tanggal</th><th>Tempat</th><th>Nama</th><th>Jumlah</th><th>Satuan</th><th>Tanggal Expired</th><th>Status</th><th></th></tr></thead><tbody id="obatBody"></tbody></table></div>
       <p class="note">Expired = sudah lewat hari ini. Hampir expired = kurang dari 1 tahun lagi. Tidak expired = 1 tahun atau lebih. Tidak memiliki expired = tidak punya tanggal expired.</p>
@@ -175,7 +176,7 @@ tr:last-child td{border-bottom:0}
       <div class="bar" style="margin-top:0">
         <input id="newMem" placeholder="Nama member" style="flex:1;min-width:150px">
         <select id="newFase" style="width:auto"><option>Fase E</option><option>Fase F</option></select>
-        <input id="newKelas" placeholder="Nama kelas (opsional)" style="width:170px">
+        <input id="newKelas" placeholder="Nama kelas, mis. Daruna" style="width:170px">
         <button class="btn ghost" id="addMem">Tambah</button>
       </div>
       <datalist id="kelasList"></datalist>
@@ -184,6 +185,7 @@ tr:last-child td{border-bottom:0}
       <h2>Riwayat absensi</h2>
       <div class="bar" style="margin-top:0">
         <select id="fKelas" style="width:auto"><option value="">Semua kelas</option></select>
+        <button class="btn ghost sm" id="resetAbsen" style="margin-left:auto">Reset tabel</button>
       </div>
       <div class="tbl"><table><thead><tr><th>Tanggal</th><th>Kegiatan</th><th>Nama</th><th>Kelas</th><th>Status</th><th>Keterangan</th></tr></thead><tbody id="absenBody"></tbody></table></div>
     </div>
@@ -306,6 +308,8 @@ function local(action, d){
   if(PW!==DEMO_PASSWORD) return {ok:false,error:"Kata sandi salah"};
   if(action==="list") return {ok:true,...db,sheetUrl:""};
   if(action==="delObat"){db.obat=db.obat.filter(x=>x.id!==d.id);save();return {ok:true};}
+  if(action==="resetObat"){const n=db.obat.length;db.obat=[];save();return {ok:true,moved:n};}
+  if(action==="resetAbsensi"){const n=db.absen.length;db.absen=[];save();return {ok:true,moved:n};}
   if(action==="addMember"){if(!db.members.some(m=>m.nama===d.nama))db.members.push({nama:d.nama,kelas:d.kelas||""});save();return {ok:true};}
   if(action==="setKelas"){const m=db.members.find(x=>x.nama===d.nama);if(m)m.kelas=d.kelas||"";save();return {ok:true};}
   if(action==="delMember"){db.members=db.members.filter(x=>x.nama!==d.nama);save();return {ok:true};}
@@ -419,11 +423,24 @@ $("#obatBody").addEventListener("click",async e=>{
 /* Kelas memakai format "Fase E - nama kelas" atau "Fase F" */
 function normKelas(raw){
   const v=String(raw||"").trim(); if(!v) return "";
-  const m=/^(?:fase\s*)?([ef])(?![a-z])\s*[-–—:]*\s*(.*)$/i.exec(v);
+  const m=/^(?:fase\s*)?([ef])(?![a-z])\s*([-–—:]?)\s*(.*)$/i.exec(v);
   if(!m) return null;
-  const rest=m[2].trim().replace(/^[(\[]+|[)\]]+$/g,"").trim();
-  return "Fase "+m[1].toUpperCase()+(rest?" - "+rest:"");
+  const rest=m[3].trim().replace(/^[(\[]+|[)\]]+$/g,"").trim();
+  return "Fase "+m[1].toUpperCase()+(rest?(m[2]?" - ":" ")+rest:"");
 }
+/* Reset tabel: kosongkan tabel di web untuk hari berikutnya; data dipindah ke sheet Arsip di Google Sheets (tidak dihapus) */
+function resetTabel(btn, action, nama, arsip, after){
+  btn.onclick=()=>{
+    if(!confirm(`Reset tabel ${nama}?\n\nTabel di web dikosongkan untuk pendataan berikutnya. Datanya tidak hilang: dipindahkan ke sheet "${arsip}" di Google Sheets.\n\nSimpan atau ekspor dulu kalau perlu.`)) return;
+    withLoading(`Mengarsipkan data ${nama}…`, async()=>{
+      let r; try{ r=await api(action); }catch{ return toast("Gagal reset, coba lagi"); }
+      if(!r||!r.ok) return toast("Gagal reset, coba lagi");
+      after(); toast(r.moved?`${r.moved} data dipindah ke ${arsip}`:"Tabel sudah kosong");
+    });
+  };
+}
+resetTabel($("#resetObat"),"resetObat","obat","Arsip Obat",()=>{DB.obat=[];renderObat();});
+resetTabel($("#resetAbsen"),"resetAbsensi","absensi","Arsip Absensi",()=>{DB.absen=[];renderAbsen();});
 /* --- Member + kelas + absensi --- */
 function kelasList(){
   const set=new Set(["Fase E","Fase F"]);
@@ -450,7 +467,7 @@ $("#memList").addEventListener("change",async e=>{
   if(!e.target.dataset.kelas) return;
   const n=e.target.closest(".mem").dataset.n, m=DB.members.find(x=>x.nama===n); if(!m) return;
   const k=normKelas(e.target.value);
-  if(k===null){ e.target.value=m.kelas||""; return toast("Format kelas: Fase E - nama kelas, atau Fase F"); }
+  if(k===null){ e.target.value=m.kelas||""; return toast("Format kelas: Fase E nama-kelas, atau Fase F"); }
   e.target.value=k; m.kelas=k;
   try{ await api("setKelas",{nama:n,kelas:k}); toast("Kelas disimpan"); }catch{ toast("Gagal menyimpan kelas"); }
 });
@@ -462,7 +479,7 @@ $("#memList").addEventListener("click",async e=>{
 });
 $("#addMem").onclick=()=>withLoading("Menambah member…", async()=>{
   const n=$("#newMem").value.trim(), nk=$("#newKelas").value.trim(); if(!n) return;
-  const k=$("#newFase").value+(nk?" - "+nk:"");
+  const k=$("#newFase").value+(nk?" "+nk:"");
   if(DB.members.some(m=>m.nama===n)) return toast("Nama sudah ada");
   await api("addMember",{nama:n,kelas:k}); DB.members.push({nama:n,kelas:k});
   $("#newMem").value=""; $("#newKelas").value=""; renderMembers(); renderAbsen(); toast("Member ditambahkan"); $("#newMem").focus();
@@ -519,11 +536,45 @@ function memberSheet(){
   return {name:"Member",file:"member",label:"Member",aoa:[head,...DB.members.slice().sort(byKelas).map(m=>[m.nama,m.kelas||""])],titleRows:[],headRows:[0],cols:2,widths:[28,22]};
 }
 const SRC={obat:obatSheet,absensi:absenSheet,member:memberSheet};
-function toWS(sh){
-  const ws=XLSX.utils.aoa_to_sheet(sh.aoa);
-  ws["!merges"]=sh.titleRows.map(r=>({s:{r,c:0},e:{r,c:sh.cols-1}}));
-  ws["!cols"]=sh.widths.map(w=>({wch:w}));
-  return ws;
+const SC={"Expired":["FEE4E2","D92D20"],"Hampir expired":["FEF0C7","B54708"],"Tidak expired":["DCFAE6","067647"],"Tidak memiliki expired":["EDEDED","4A4A4A"],
+  "Hadir":["DCFAE6","067647"],"Izin":["FEF0C7","B54708"],"Sakit":["FEF0C7","B54708"],"Alpha":["FEE4E2","D92D20"]};
+const solid=h=>({type:"pattern",pattern:"solid",fgColor:{argb:"FF"+h}});
+/* Desain: judul (kegiatan) oranye, tanggal di bawahnya krem, header tabel, isi bergaris, status berwarna */
+function addSheet(wb,it){
+  const ws=wb.addWorksheet(it.name,{views:[{showGridLines:false}],pageSetup:{paperSize:9,orientation:"landscape",fitToPage:true,fitToWidth:1,fitToHeight:0}});
+  ws.columns=it.widths.map(w=>({width:w}));
+  it.aoa.forEach(r=>ws.addRow(r));
+  const side={style:"thin",color:{argb:"FFE0D5CC"}}, border={top:side,left:side,bottom:side,right:side};
+  const band=(rowNo,fill,font,h)=>{
+    ws.mergeCells(rowNo,1,rowNo,it.cols);
+    const c=ws.getCell(rowNo,1); c.fill=solid(fill); c.font=font; c.alignment={horizontal:"center",vertical:"middle"};
+    ws.getRow(rowNo).height=h;
+  };
+  it.titleRows.forEach((r,i)=> i%2===0
+    ? band(r+1,"F97316",{name:"Arial",size:15,bold:true,color:{argb:"FFFFFFFF"}},28)
+    : band(r+1,"FFF1E6",{name:"Arial",size:11,color:{argb:"FFC2570C"}},20));
+  it.headRows.forEach(h=>{
+    for(let c=1;c<=it.cols;c++){
+      const cell=ws.getCell(h+1,c);
+      cell.fill=solid("FFE4CC"); cell.font={name:"Arial",size:11,bold:true,color:{argb:"FF7A3A00"}};
+      cell.alignment={horizontal:"center",vertical:"middle"}; cell.border=border;
+    }
+    ws.getRow(h+1).height=22;
+    for(let r=h+1; r<it.aoa.length && it.aoa[r].length; r++){
+      for(let c=1;c<=it.cols;c++){
+        const cell=ws.getCell(r+1,c), v=it.aoa[r][c-1], sc=SC[v];
+        cell.border=border; cell.font={name:"Arial",size:10,color:{argb:"FF"+(sc?sc[1]:"1F1F1F")}};
+        cell.alignment={vertical:"middle",horizontal:typeof v==="number"?"center":"left"};
+        if(sc) cell.fill=solid(sc[0]);
+      }
+    }
+  });
+}
+async function saveXlsx(items,name){
+  const wb=new ExcelJS.Workbook(); wb.creator="PMR";
+  items.forEach(it=>addSheet(wb,it));
+  const buf=await wb.xlsx.writeBuffer();
+  dl(new Blob([buf],{type:"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"}),name);
 }
 function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
 function aoaToCsv(aoa){
@@ -544,12 +595,10 @@ $("#exGo").onclick=async()=>{
     return toast(items.length>1?"CSV diunduh satu per satu":"CSV diunduh");
   }
   if(fmt==="xlsx"){
-    if(mode==="gabung"){
-      const wb=XLSX.utils.book_new(); items.forEach(it=>XLSX.utils.book_append_sheet(wb,toWS(it),it.name));
-      XLSX.writeFile(wb,`pmr-${D}.xlsx`);
-    } else items.forEach((it,i)=>setTimeout(()=>{
-      const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,toWS(it),it.name); XLSX.writeFile(wb,`${it.file}-${D}.xlsx`);
-    },i*400));
+    try{
+      if(mode==="gabung") await saveXlsx(items,`pmr-${D}.xlsx`);
+      else for(const it of items){ await saveXlsx([it],`${it.file}-${D}.xlsx`); await new Promise(r=>setTimeout(r,400)); }
+    }catch{ toast("Gagal membuat file Excel"); }
     return;
   }
   /* Google Sheets: Apps Script membuat file baru di Drive admin lalu mengirim tautannya */
