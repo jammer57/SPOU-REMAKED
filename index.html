@@ -76,6 +76,9 @@ tr:last-child td{border-bottom:0}
 #toast{position:fixed;bottom:24px;left:50%;transform:translate(-50%,20px);background:var(--ink);color:#fff;padding:11px 18px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:120}
 #toast.show{opacity:1;transform:translate(-50%,0)}
 .note{font-size:.85rem;color:var(--mut);margin-top:8px}
+.opts{display:flex;gap:6px 22px;flex-wrap:wrap}.opts .check{margin-top:6px}
+.lbl{font-size:.9rem;color:var(--mut);margin:18px 0 2px}
+#exResult a{color:var(--o-d);font-weight:700}
 @media(max-width:520px){.row{grid-template-columns:1fr}}
 </style>
 </head>
@@ -171,7 +174,8 @@ tr:last-child td{border-bottom:0}
       <h2>Member</h2>
       <div class="bar" style="margin-top:0">
         <input id="newMem" placeholder="Nama member" style="flex:1;min-width:150px">
-        <input id="newKelas" list="kelasList" placeholder="Kelas (X, XI-2…)" style="width:150px">
+        <select id="newFase" style="width:auto"><option>Fase E</option><option>Fase F</option></select>
+        <input id="newKelas" placeholder="Nama kelas (opsional)" style="width:170px">
         <button class="btn ghost" id="addMem">Tambah</button>
       </div>
       <datalist id="kelasList"></datalist>
@@ -185,16 +189,36 @@ tr:last-child td{border-bottom:0}
     </div>
 
     <div id="t-export" class="hidden">
-      <p class="sub">Pilih cara menyimpan workbook. File hasil unduhan tidak memuat ID.</p>
-      <label class="check" style="margin-top:0"><input type="radio" name="mode" value="gabung" checked> Gabungan: satu file Excel, sheet Obat, Absensi, dan Member</label>
-      <label class="check"><input type="radio" name="mode" value="pisah"> Pisah: dua file Excel, satu untuk obat dan satu untuk absensi</label>
-      <div class="bar">
-        <button class="btn" id="exXlsx">Simpan sebagai Excel</button>
-        <button class="btn ghost" id="exCsvObat">CSV data obat</button>
-        <button class="btn ghost" id="exCsvAbsen">CSV absensi</button>
-        <button class="btn ghost" id="exSheets">Buka di Google Sheets</button>
+      <p class="sub">Atur hasil unduhan. File tidak memuat ID.</p>
+
+      <p class="lbl">Simpan sebagai</p>
+      <div class="opts">
+        <label class="check"><input type="radio" name="fmt" value="xlsx" checked> Excel (.xlsx)</label>
+        <label class="check"><input type="radio" name="fmt" value="sheets"> Google Sheets</label>
+        <label class="check"><input type="radio" name="fmt" value="csv"> CSV</label>
       </div>
-      <p class="note">Sheet obat berjudul "Mendata Obat Bulanan", di bawahnya tanggal unduh, lalu header tabel. Sheet absensi dipecah per kegiatan: judulnya nama kegiatan, di bawahnya tanggal kegiatan, lalu daftar hadir.</p>
+
+      <p class="lbl">Yang disertakan</p>
+      <div class="opts">
+        <label class="check"><input type="checkbox" id="inc-obat" checked> Obat</label>
+        <label class="check"><input type="checkbox" id="inc-absensi" checked> Absensi</label>
+        <label class="check"><input type="checkbox" id="inc-member" checked> Member</label>
+      </div>
+
+      <div id="modeWrap">
+        <p class="lbl">Cara simpan</p>
+        <div class="opts">
+          <label class="check"><input type="radio" name="mode" value="gabung" checked> Gabungan: satu file, tiap data jadi satu sheet</label>
+          <label class="check"><input type="radio" name="mode" value="pisah"> Pisah: satu file untuk tiap data</label>
+        </div>
+      </div>
+
+      <div class="bar">
+        <button class="btn" id="exGo">Simpan</button>
+        <button class="btn ghost" id="exSheets">Buka spreadsheet sumber</button>
+      </div>
+      <p class="note" id="exResult"></p>
+      <p class="note">CSV tidak bisa berisi banyak sheet, jadi setiap data yang dipilih diunduh sebagai file CSV sendiri. Sheet obat berjudul "Mendata Obat Bulanan", di bawahnya tanggal unduh, lalu header. Sheet absensi dipecah per kegiatan: judul = nama kegiatan, di bawahnya tanggal, lalu daftar hadir.</p>
       <p class="note" id="sheetsNote"></p>
     </div>
   </div>
@@ -392,9 +416,17 @@ $("#obatBody").addEventListener("click",async e=>{
   });
 });
 
+/* Kelas memakai format "Fase E - nama kelas" atau "Fase F" */
+function normKelas(raw){
+  const v=String(raw||"").trim(); if(!v) return "";
+  const m=/^(?:fase\s*)?([ef])(?![a-z])\s*[-–—:]*\s*(.*)$/i.exec(v);
+  if(!m) return null;
+  const rest=m[2].trim().replace(/^[(\[]+|[)\]]+$/g,"").trim();
+  return "Fase "+m[1].toUpperCase()+(rest?" - "+rest:"");
+}
 /* --- Member + kelas + absensi --- */
 function kelasList(){
-  const set=new Set(["X","XI","XII"]);
+  const set=new Set(["Fase E","Fase F"]);
   DB.members.forEach(m=>m.kelas&&set.add(m.kelas)); DB.absen.forEach(a=>a.kelas&&set.add(a.kelas));
   return [...set].sort((a,b)=>a.localeCompare(b,"id",{numeric:true}));
 }
@@ -416,8 +448,10 @@ $("#memList").addEventListener("input",e=>{
 });
 $("#memList").addEventListener("change",async e=>{
   if(!e.target.dataset.kelas) return;
-  const n=e.target.closest(".mem").dataset.n, k=e.target.value.trim(), m=DB.members.find(x=>x.nama===n); if(!m) return;
-  m.kelas=k;
+  const n=e.target.closest(".mem").dataset.n, m=DB.members.find(x=>x.nama===n); if(!m) return;
+  const k=normKelas(e.target.value);
+  if(k===null){ e.target.value=m.kelas||""; return toast("Format kelas: Fase E - nama kelas, atau Fase F"); }
+  e.target.value=k; m.kelas=k;
   try{ await api("setKelas",{nama:n,kelas:k}); toast("Kelas disimpan"); }catch{ toast("Gagal menyimpan kelas"); }
 });
 $("#memList").addEventListener("click",async e=>{
@@ -427,10 +461,11 @@ $("#memList").addEventListener("click",async e=>{
   });
 });
 $("#addMem").onclick=()=>withLoading("Menambah member…", async()=>{
-  const n=$("#newMem").value.trim(), k=$("#newKelas").value.trim(); if(!n) return;
+  const n=$("#newMem").value.trim(), nk=$("#newKelas").value.trim(); if(!n) return;
+  const k=$("#newFase").value+(nk?" - "+nk:"");
   if(DB.members.some(m=>m.nama===n)) return toast("Nama sudah ada");
   await api("addMember",{nama:n,kelas:k}); DB.members.push({nama:n,kelas:k});
-  $("#newMem").value=""; renderMembers(); renderAbsen(); toast("Member ditambahkan"); $("#newMem").focus();
+  $("#newMem").value=""; $("#newKelas").value=""; renderMembers(); renderAbsen(); toast("Member ditambahkan"); $("#newMem").focus();
 });
 $("#newMem").addEventListener("keydown",e=>{if(e.key==="Enter")$("#newKelas").focus();});
 $("#newKelas").addEventListener("keydown",e=>{if(e.key==="Enter")$("#addMem").click();});
@@ -457,32 +492,37 @@ $("#fKelas").onchange=renderAbsen;
 
 /* ====== EKSPOR (tanpa ID) ====== */
 const fmtToday = () => isoToID(today());
+const byKelas = (a,b)=>(a.kelas||"").localeCompare(b.kelas||"","id",{numeric:true})||a.nama.localeCompare(b.nama);
 /* Obat: judul, tanggal, header (tanpa ID dan tanpa tanggal input), lalu data */
 function obatSheet(){
   const head=["Tempat","Nama Obat","Jumlah","Satuan","Tanggal Expired","Status"];
   const body=DB.obat.map(o=>[o.lokasi,o.nama,o.jumlah,o.satuan,o.expired?isoToID(o.expired):"-",statusOf(o.expired)]);
-  return {aoa:[["Mendata Obat Bulanan"],[fmtToday()],head,...body], titleRows:[0,1], cols:head.length, widths:[14,30,9,12,17,22]};
+  return {name:"Obat",file:"mendata-obat-bulanan",label:"Mendata Obat Bulanan",aoa:[["Mendata Obat Bulanan"],[fmtToday()],head,...body],titleRows:[0,1],headRows:[2],cols:head.length,widths:[14,30,9,12,17,22]};
 }
 /* Absensi: satu blok per kegiatan (judul = nama kegiatan, di bawahnya tanggal, lalu header dan daftar hadir) */
 function absenSheet(){
   const head=["Nama","Kelas","Status","Keterangan"], groups={};
   DB.absen.forEach(a=>{const k=a.tanggal+"|"+a.kegiatan;(groups[k]=groups[k]||[]).push(a);});
-  const aoa=[], titleRows=[];
+  const aoa=[], titleRows=[], headRows=[];
   Object.keys(groups).sort().forEach(k=>{
     const g=groups[k];
-    titleRows.push(aoa.length,aoa.length+1);
+    titleRows.push(aoa.length,aoa.length+1); headRows.push(aoa.length+2);
     aoa.push([g[0].kegiatan],[isoToID(g[0].tanggal)],head);
-    g.slice().sort((a,b)=>(a.kelas||"").localeCompare(b.kelas||"","id",{numeric:true})||a.nama.localeCompare(b.nama))
-      .forEach(a=>aoa.push([a.nama,a.kelas||"",a.status,a.keterangan||""]));
+    g.slice().sort(byKelas).forEach(a=>aoa.push([a.nama,a.kelas||"",a.status,a.keterangan||""]));
     aoa.push([]);
   });
-  if(!aoa.length){ aoa.push(["Absensi"],[fmtToday()],head); titleRows.push(0,1); }
-  return {aoa,titleRows,cols:head.length,widths:[28,12,12,28]};
+  if(!aoa.length){ aoa.push(["Absensi"],[fmtToday()],head); titleRows.push(0,1); headRows.push(2); }
+  return {name:"Absensi",file:"absensi",label:"Absensi",aoa,titleRows,headRows,cols:head.length,widths:[28,22,12,28]};
 }
-function toWS(s){
-  const ws=XLSX.utils.aoa_to_sheet(s.aoa);
-  ws["!merges"]=s.titleRows.map(r=>({s:{r,c:0},e:{r,c:s.cols-1}}));
-  ws["!cols"]=s.widths.map(w=>({wch:w}));
+function memberSheet(){
+  const head=["Nama","Kelas"];
+  return {name:"Member",file:"member",label:"Member",aoa:[head,...DB.members.slice().sort(byKelas).map(m=>[m.nama,m.kelas||""])],titleRows:[],headRows:[0],cols:2,widths:[28,22]};
+}
+const SRC={obat:obatSheet,absensi:absenSheet,member:memberSheet};
+function toWS(sh){
+  const ws=XLSX.utils.aoa_to_sheet(sh.aoa);
+  ws["!merges"]=sh.titleRows.map(r=>({s:{r,c:0},e:{r,c:sh.cols-1}}));
+  ws["!cols"]=sh.widths.map(w=>({wch:w}));
   return ws;
 }
 function dl(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
@@ -490,28 +530,43 @@ function aoaToCsv(aoa){
   const q=v=>`"${String(v??"").replace(/"/g,'""')}"`;
   return "\ufeff"+aoa.map(r=>r.map(q).join(",")).join("\r\n");
 }
-$("#exCsvObat").onclick=()=>{ if(!DB.obat.length) return toast("Belum ada data"); dl(new Blob([aoaToCsv(obatSheet().aoa)],{type:"text/csv"}),`mendata-obat-bulanan-${today()}.csv`); };
-$("#exCsvAbsen").onclick=()=>{ if(!DB.absen.length) return toast("Belum ada data"); dl(new Blob([aoaToCsv(absenSheet().aoa)],{type:"text/csv"}),`absensi-${today()}.csv`); };
-$("#exXlsx").onclick=()=>{
-  const mode=document.querySelector('input[name=mode]:checked').value;
-  if(mode==="gabung"){
-    const wb=XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb,toWS(obatSheet()),"Obat");
-    XLSX.utils.book_append_sheet(wb,toWS(absenSheet()),"Absensi");
-    const mem=XLSX.utils.aoa_to_sheet([["Nama","Kelas"],...DB.members.map(m=>[m.nama,m.kelas||""])]);
-    mem["!cols"]=[{wch:28},{wch:12}];
-    XLSX.utils.book_append_sheet(wb,mem,"Member");
-    XLSX.writeFile(wb,`pmr-${today()}.xlsx`);
-  } else {
-    const w1=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w1,toWS(obatSheet()),"Obat");
-    XLSX.writeFile(w1,`mendata-obat-bulanan-${today()}.xlsx`);
-    const w2=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(w2,toWS(absenSheet()),"Absensi");
-    setTimeout(()=>XLSX.writeFile(w2,`absensi-${today()}.xlsx`),400);
+const radio = n => document.querySelector(`input[name=${n}]:checked`).value;
+function syncExport(){ $("#modeWrap").classList.toggle("hidden", radio("fmt")==="csv"); }
+document.querySelectorAll("input[name=fmt]").forEach(r=>r.onchange=syncExport);
+
+$("#exGo").onclick=async()=>{
+  const fmt=radio("fmt"), mode=radio("mode"), D=today();
+  const items=["obat","absensi","member"].filter(k=>$("#inc-"+k).checked).map(k=>SRC[k]());
+  if(!items.length) return toast("Pilih minimal satu data yang disertakan");
+  $("#exResult").textContent="";
+  if(fmt==="csv"){
+    items.forEach((it,i)=>setTimeout(()=>dl(new Blob([aoaToCsv(it.aoa)],{type:"text/csv"}),`${it.file}-${D}.csv`),i*400));
+    return toast(items.length>1?"CSV diunduh satu per satu":"CSV diunduh");
   }
+  if(fmt==="xlsx"){
+    if(mode==="gabung"){
+      const wb=XLSX.utils.book_new(); items.forEach(it=>XLSX.utils.book_append_sheet(wb,toWS(it),it.name));
+      XLSX.writeFile(wb,`pmr-${D}.xlsx`);
+    } else items.forEach((it,i)=>setTimeout(()=>{
+      const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,toWS(it),it.name); XLSX.writeFile(wb,`${it.file}-${D}.xlsx`);
+    },i*400));
+    return;
+  }
+  /* Google Sheets: Apps Script membuat file baru di Drive admin lalu mengirim tautannya */
+  if(!API_URL) return toast("Google Sheets butuh Apps Script. Pakai Excel lalu unggah ke Drive.");
+  const strip=it=>({name:it.name,aoa:it.aoa,titleRows:it.titleRows,headRows:it.headRows,cols:it.cols,widths:it.widths});
+  const files = mode==="gabung" ? [{title:"PMR "+fmtToday(),sheets:items.map(strip)}]
+    : items.map(it=>({title:it.label+" "+fmtToday(),sheets:[strip(it)]}));
+  await withLoading("Membuat Google Sheets…", async()=>{
+    let r; try{ r=await api("exportSheets",{files}); }catch{ return toast("Gagal membuat Google Sheets"); }
+    if(!r||!r.ok) return toast((r&&r.error)||"Gagal membuat Google Sheets");
+    $("#exResult").innerHTML="Selesai, buka: "+r.files.map(f=>`<a href="${esc(f.url)}" target="_blank" rel="noopener">${esc(f.title)}</a>`).join(" · ");
+    toast("Google Sheets dibuat");
+  });
 };
 $("#exSheets").onclick=()=>{
   if(DB.sheetUrl) window.open(DB.sheetUrl,"_blank");
-  else toast("Google Sheet belum terhubung. Pakai Excel lalu unggah ke Drive.");
+  else toast("Google Sheet belum terhubung.");
 };
 
 /* ====== LOADING AWAL ====== */
